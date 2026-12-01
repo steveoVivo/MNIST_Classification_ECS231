@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Draw a digit: PCA vs. LDA</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Draw a digit</h1>
+    <p>Three classifiers trained on MNIST with SVD and eigenvalue decomposition guess what you drew, live.</p>
+  </header>
+
+  <main>
+    <section class="pad-area">
+      <canvas id="pad" width="280" height="280" aria-label="Drawing area"></canvas>
+      <div class="pad-row">
+        <button id="clear" type="button">Clear</button>
+        <span class="hint">or press Esc</span>
+      </div>
+    </section>
+
+    <section class="results">
+      <div class="seen">
+        <canvas id="preview" width="28" height="28" class="pixels"></canvas>
+        <div>
+          <h2>What the models see</h2>
+          <p>Your drawing cropped, shrunk to 28×28 and centered, the way MNIST digits were prepared.</p>
+        </div>
+      </div>
+
+      <div class="cards">
+        <article class="card" id="card-pca_lda">
+          <h3>PCA + LDA</h3>
+          <div class="digit">–</div>
+          <div class="runners">loading</div>
+        </article>
+        <article class="card" id="card-lda">
+          <h3>LDA (raw pixels)</h3>
+          <div class="digit">–</div>
+          <div class="runners">loading</div>
+        </article>
+        <article class="card" id="card-per_digit_pca">
+          <h3>Per-digit PCA</h3>
+          <div class="digit">–</div>
+          <div class="runners">loading</div>
+        </article>
+      </div>
+
+      <div class="why">
+        <canvas id="heat" width="28" height="28" class="pixels"></canvas>
+        <div>
+          <h2>Which strokes mattered</h2>
+          <p id="why-caption">Draw a digit to see which strokes drove the PCA + LDA answer.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    PCA via SVD, LDA via eigenvalue decomposition. Trained on the 60,000 MNIST training images; all inference runs in your browser.
+  </footer>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

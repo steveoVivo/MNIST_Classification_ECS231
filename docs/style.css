@@ -1,0 +1,61 @@
+:root {
+  --bg: #fafaf8;
+  --surface: #ffffff;
+  --text: #191919;
+  --text-2: #666666;
+  --line: #e4e4e0;
+  --accent: #257de0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 960px; padding: 32px 20px; }
+
+header h1 { margin: 0 0 4px; font-size: 28px; }
+header p { margin: 0 0 28px; color: var(--text-2); }
+h2 { margin: 0 0 4px; font-size: 16px; }
+h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+p { margin: 0; line-height: 1.45; }
+
+main { display: grid; grid-template-columns: auto 1fr; gap: 32px; align-items: start; }
+
+#pad {
+  width: 336px; height: 336px; display: block;
+  border-radius: 12px; background: black;
+  cursor: crosshair; touch-action: none;
+}
+.pad-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+button {
+  font: inherit; padding: 8px 18px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--surface); cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+.hint { color: var(--text-2); font-size: 13px; }
+
+.results { display: flex; flex-direction: column; gap: 24px; }
+.seen, .why { display: flex; gap: 16px; align-items: center; }
+.seen p, .why p { color: var(--text-2); font-size: 14px; }
+
+.pixels {
+  width: 112px; height: 112px; flex: none;
+  image-rendering: pixelated; border-radius: 6px; border: 1px solid var(--line);
+}
+
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px 16px;
+}
+.card:first-child { border-color: var(--accent); }
+.digit { font-size: 56px; font-weight: 700; line-height: 1.1; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+.runners { color: var(--text-2); font-size: 13px; }
+
+footer { margin-top: 40px; color: var(--text-2); font-size: 13px; }
+
+@media (max-width: 760px) {
+  main { grid-template-columns: 1fr; }
+  #pad { width: 100%; max-width: 336px; height: auto; aspect-ratio: 1; }
+  .digit { font-size: 40px; }
+}

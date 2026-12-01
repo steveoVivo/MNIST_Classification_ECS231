@@ -1,0 +1,14 @@
+{
+  "name": "mnist-lda-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "serve": "python -m http.server 8000 -d docs",
+    "verify": "tsc && node tests/verify.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
