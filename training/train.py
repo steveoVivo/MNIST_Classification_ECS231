@@ -19,12 +19,12 @@ import numpy as np
 
 import figures
 from data import load_mnist, train_val_split
-from models import (PerDigitPCA, confusion_matrix, fit_lda, fit_pca_lda, lda_fit,
+from models import (PurePCA, confusion_matrix, fit_lda, fit_pca_lda, lda_fit,
                     pca_fit, per_digit_accuracy)
 
-M_GRID = [1, 5, 10, 20]                 # same values as Project 1
+M_GRID = [1, 5, 10, 20, 50, 100, 150, 200]
+K_GRID = [1, 5, 10, 20, 50, 100, 150, 200]
 REG_GRID = [1e-4, 1e-3, 1e-2, 1e-1, 0.3, 1, 3, 10]
-K_GRID = [10, 20, 50, 100, 150, 200]
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -37,7 +37,7 @@ def sweep_settings(Xtr, ytr, Xval, yval):
     print("\n== Choosing settings on the validation split ==")
     sweep = {}
 
-    pd = PerDigitPCA().fit(Xtr, ytr, m_max=max(M_GRID))
+    pd = PurePCA().fit(Xtr, ytr, m_max=max(M_GRID))
     sweep["per_digit_pca"] = [(m, acc(pd.predict(Xval, m), yval)) for m in M_GRID]
 
     # Show the failure that motivates the project: plain LDA on raw pixels.
@@ -113,7 +113,7 @@ def main():
     t = time.time()
     pca_full = pca_fit(Xtrain)
     models = {
-        "per_digit_pca": PerDigitPCA().fit(Xtrain, ytrain, m_max=best["per_digit_pca"]),
+        "per_digit_pca": PurePCA().fit(Xtrain, ytrain, m_max=best["per_digit_pca"]),
         "lda": fit_lda(Xtrain, ytrain, best["lda"]),
         "pca_lda": fit_pca_lda(Xtrain, ytrain, best["pca_lda"], pca_full),
     }

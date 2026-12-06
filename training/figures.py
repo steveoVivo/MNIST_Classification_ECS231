@@ -68,9 +68,9 @@ def scatter_2d(Z_pca, Z_lda, y, path, per_digit=300, seed=0):
 def sweeps(sweep, path):
     fig, axes = plt.subplots(1, 3, figsize=(12, 3.2))
     panels = [
-        ("per_digit_pca", "Per-digit PCA: patterns per digit (m)", False),
-        ("lda", "LDA on pixels: nudge size (reg)", True),
-        ("pca_lda", "PCA + LDA: number of components (k)", False),
+        ("per_digit_pca", "Pure PCA: patterns per digit (m)", False),
+        ("lda", "Pure LDA: nudge size (reg)", True),
+        ("pca_lda", "PCA + LDA: patterns per digit (k)", False),
     ]
     for ax, (key, title, logx) in zip(axes, panels):
         xs, accs = zip(*sweep[key])

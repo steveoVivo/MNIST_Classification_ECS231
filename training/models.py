@@ -1,162 +1,238 @@
-"""The three classifiers, written from scratch with NumPy's SVD and eigendecomposition.
-
-1. PerDigitPCA  - Project 1's method: one SVD per digit; the label is the digit
-                  whose patterns rebuild the image with the least error.
-2. LDA          - multi-class LDA directly on the 784 pixels (needs regularization).
-3. PCA + LDA    - shared PCA down to k numbers, then LDA on those.
-
-Models 2 and 3 end up in the same final form, a ProjectionClassifier:
-    x  ->  (x - mean) @ P  ->  9 numbers  ->  closest digit average
+""" TODO: File Headers
 """
+
 import numpy as np
 
-N_CLASSES = 10
+# Global Variables
+TOTAL_DIGITS = 10
+
+# Type Aliases
+FPVector = np.typing.NDArray[np.float64]
+IntVector = np.typing.NDArray[np.int64]
+# [average, patterns, importance]
+PCAOutput = tuple[FPVector, FPVector, FPVector]
 
 
-# ---------------------------------------------------------------------------
-# PCA (via SVD)
-# ---------------------------------------------------------------------------
-def pca_fit(X):
-    """Shared PCA over all training images.
+# = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
+#                           Pure PCA
+# = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
+class PurePCA:
+  """
+  PurePCA: List of functions to perform PCA using NumPy's SVD
 
-    Returns the average image (784,) and ALL principal components (784, 784),
-    sorted from most to least important. Callers keep the top k with comps[:k].
+  Attributes:
+    patterns : FPVector
+      patterns[d] holds the top `k` patterns for digit d
+  """
 
-    We take the SVD of the centered data directly rather than an eigendecomposition
-    of X^T X: forming X^T X squares the singular values and loses precision on
-    the small ones.
+  patterns: FPVector
+
+  def fit(self, images: FPVector, labels: IntVector, k=20) -> "PurePCA":
+    """ Initialize a PerDigitPCA from training data in `images`. Entry point into the pure PCA model.
+
+    Input:
+      images : FPVector, input images to train on. Shape of (number of images, 784)
+      labels : IntVector, input labels correlating with image in same position. Shape of (number of images,), labels
+      k      : int, total patterns to keep (per digit)
+
+    Returns:
+      PerDigitPCA, the model itself (so you can write model = PerDigitPCA().fit(X, y))
     """
-    mean = X.mean(axis=0)
-    _, S, Vt = np.linalg.svd(X - mean, full_matrices=False)  # economy SVD
-    return mean, Vt, S
+    patterns = np.empty(TOTAL_DIGITS)
+
+    for currentDigit in range(TOTAL_DIGITS):
+      # Extract only the elements of `images` belonging to this digit
+      rowsForDigit = np.where(labels == currentDigit)[0]
+      currentImages = images[rowsForDigit]
+
+      # First two entries are U, and Sigma. We only need V^T, which contains the principal components
+      _, _, Vt = np.linalg.svd(currentImages, full_matrices=False)
+
+      kPatterns = Vt[:k]
+      patterns[currentDigit] = kPatterns
+
+    self.patterns = patterns
+    return self
 
 
-def pca_project(X, mean, comps):
-    """Projection: how strongly each image matches each component. (n, k)"""
-    return (X - mean) @ comps.T
 
+  def predict(self, input: FPVector, maxPatterns: int | None = None) -> IntVector:
+    """ Run (batch) infrence on `input`. Requires `fit` to have already trained this model.
 
-class PerDigitPCA:
-    """Project 1's subspace classifier.
+    Input:
+      input       : FPVector, input image to run infrence on. Shape of (number of images, 784)
+      maxPatterns : int or None, total number of patterns to match (None means all available)
 
-    For each digit, the top-m right singular vectors of that digit's training
-    images (uncentered, as in Project 1) form its patterns B_d (m x 784).
-
-    Rebuilding error:  ||x - B_d^T B_d x||^2 = ||x||^2 - ||B_d x||^2,
-    so the digit with the smallest error is the one with the largest ||B_d x||^2.
-    That shortcut is also what the browser uses.
+    Returns:
+      IntVector, in the position of every submitted image is the predicted digit for that image
     """
 
-    def fit(self, X, y, m_max=20):
-        self.bases = np.stack(
-            [np.linalg.svd(X[y == d], full_matrices=False)[2][:m_max] for d in range(N_CLASSES)]
-        )  # (10, m_max, 784)
-        return self
+    totalImages = input.shape[0]
+    perImageScoring = np.empty((totalImages, TOTAL_DIGITS)) # Per digit score for each image, (#images, 10)
 
-    def predict(self, X, m=None):
-        m = m or self.bases.shape[1]
-        scores = np.stack([((X @ B[:m].T) ** 2).sum(axis=1) for B in self.bases], axis=1)
-        return scores.argmax(axis=1)
+    for currentDigit in range(TOTAL_DIGITS):
+      # Use all patterns if maxPatterns is undefined or larger than we have patterns. Otherwise, use maxPatterns
+      storedPatternsForDigit = self.patterns[currentDigit]
+      if maxPatterns is None or maxPatterns > storedPatternsForDigit:
+        patternCount = storedPatternsForDigit.shape[0]
+      else:
+        patternCount = maxPatterns
+
+      currentPatterns = self.patterns[currentDigit][:patternCount]
+
+      # Nested Array of m total scores for EACH of the input images 
+      allPatternMatches = input @ currentPatterns.T
+      allDigitScores = (allPatternMatches ** 2).sum(axis = 1)
+      perImageScoring[:, currentDigit] = allDigitScores
+
+    predictions = np.argmax(perImageScoring, axis=1)
+    return predictions
 
 
-# ---------------------------------------------------------------------------
-# LDA (via eigendecomposition)
-# ---------------------------------------------------------------------------
+
+
+
+# = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
+#                           Pure LDA
+# = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
+class PureLDA:
+  """ TODO: Class Header
+  """
+
+  """ TODO: Function Header
+  """
+  def __init__(self, mean, P, X, y):
+    self.mean, self.P = mean, P
+    Zp = self.transform(X)
+    self.centroids = np.stack([Zp[y == c].mean(axis=0) for c in range(TOTAL_DIGITS)])
+
+  """ TODO: Function Header
+  """
+  def transform(self, X):
+    return (X - self.mean) @ self.P
+
+  """ TODO: Function Header
+  """
+  def predict(self, X):
+    Z = self.transform(X)
+    d2 = ((Z[:, None, :] - self.centroids[None, :, :]) ** 2).sum(axis=-1)
+    return d2.argmin(axis=1)
+
+  """ TODO: Function Header
+  """
+  def n_params(self):
+    return self.mean.size + self.P.size + self.centroids.size
+
+
+""" TODO: Function Header
+"""
 def scatter_matrices(Z, y):
-    """Within-digit spread S_w and between-digit spread S_b.
+  """Within-digit spread S_w and between-digit spread S_b.
 
-    S_w: each image compared to its own digit's average.
-    S_b: the ten digit averages compared to the overall average (weighted by count).
-    """
-    d = Z.shape[1]
-    overall = Z.mean(axis=0)
-    Sw = np.zeros((d, d))
-    Sb = np.zeros((d, d))
-    for c in range(N_CLASSES):
-        Zc = Z[y == c]
-        mc = Zc.mean(axis=0)
-        D = Zc - mc
-        Sw += D.T @ D
-        diff = (mc - overall)[:, None]
-        Sb += len(Zc) * (diff @ diff.T)
-    return Sw, Sb
+  S_w: each image compared to its own digit's average.
+  S_b: the ten digit averages compared to the overall average (weighted by count).
+  """
+  d = Z.shape[1]
+  overall = Z.mean(axis=0)
+  Sw = np.zeros((d, d))
+  Sb = np.zeros((d, d))
+  for c in range(TOTAL_DIGITS):
+      Zc = Z[y == c]
+      mc = Zc.mean(axis=0)
+      D = Zc - mc
+      Sw += D.T @ D
+      diff = (mc - overall)[:, None]
+      Sb += len(Zc) * (diff @ diff.T)
+  return Sw, Sb
 
+""" TODO: Function Header
+"""
+def lda_fit(Z, y, reg=0.0, n_dirs=9):
+  """LDA: invert the within table, then ONE eigendecomposition."""
+  within_table, between_table = scatter_matrices(Z, y)       # (d, d) each; d = 784 for pure LDA
+  d = within_table.shape[0]
 
-def lda_fit(Z, y, reg=0.0, n_dirs=N_CLASSES - 1):
-    """Solve S_b v = lambda S_w v and return the top n_dirs directions (d, n_dirs).
+  # Optional nudge, same as before.
+  if reg > 0:
+      average_diagonal_entry = np.trace(within_table) / d
+      within_table = within_table + reg * average_diagonal_entry * np.eye(d)
 
-    reg adds a small "nudge" to the diagonal of S_w, scaled to its average
-    diagonal entry, so a singular S_w becomes invertible.
+  # Refuse to invert a table that can't really be inverted.
+  if np.linalg.cond(within_table) > 1e12:
+      raise np.linalg.LinAlgError("within-digit spread matrix is singular; use PCA first or reg > 0")
 
-    Solved with two symmetric eigendecompositions (NumPy only):
-      1. eigh(S_w) = Q diag(w) Q^T.  Let W = Q diag(w)^(-1/2), so W^T S_w W = I.
-      2. Substituting v = W u turns S_b v = lambda S_w v into the ordinary
-         symmetric problem (W^T S_b W) u = lambda u, solved with eigh.
-    Each eigenvalue is the ratio between-digit / within-digit spread along its direction.
-    """
-    Sw, Sb = scatter_matrices(Z, y)
-    d = Sw.shape[0]
-    if reg > 0:
-        Sw = Sw + reg * (np.trace(Sw) / d) * np.eye(d)
+  # The "divide by wobble" step, done as an actual inversion.
+  within_inverse = np.linalg.inv(within_table)               # (d, d)
+  scoring_table = within_inverse @ between_table             # (d, d), NOT symmetric
 
-    w, Q = np.linalg.eigh(Sw)
-    if w.min() <= 1e-10 * w.max():
-        raise np.linalg.LinAlgError(
-            f"within-digit spread matrix is singular ({np.sum(w <= 1e-10 * w.max())} "
-            "directions with ~zero spread); use PCA first or reg > 0"
-        )
-    W = Q / np.sqrt(w)
-    lam, U = np.linalg.eigh(W.T @ Sb @ W)
-    order = np.argsort(lam)[::-1][:n_dirs]
-    return W @ U[:, order], lam[order]
+  # ONE eigendecomposition. eig (not eigh) because the table isn't symmetric.
+  eigenvalues, eigenvectors = np.linalg.eig(scoring_table)   # (d,), (d, d)
+  eigenvalues = eigenvalues.real                             # drop tiny imaginary leftovers
+  eigenvectors = eigenvectors.real
 
+  # Keep the 9 recipes with the largest eigenvalues.
+  order = np.argsort(eigenvalues)[::-1][:n_dirs]
+  recipes = eigenvectors[:, order]                           # (d, 9)
+  top_eigenvalues = eigenvalues[order]                       # (9,)
 
-class ProjectionClassifier:
-    """Shared final form of the LDA and PCA+LDA models.
+  # Rescale each recipe so its wobble is exactly 1.
+  for j in range(recipes.shape[1]):          # was: range(n_dirs)
+      recipe = recipes[:, j]
+      wobble = recipe @ within_table @ recipe
+      recipes[:, j] = recipe / np.sqrt(wobble)
 
-    mean (784,), P (784, 9), centroids (10, 9) = each digit's average after projecting.
-    """
+  return recipes, top_eigenvalues
 
-    def __init__(self, mean, P, X, y):
-        self.mean, self.P = mean, P
-        Zp = self.transform(X)
-        self.centroids = np.stack([Zp[y == c].mean(axis=0) for c in range(N_CLASSES)])
-
-    def transform(self, X):
-        return (X - self.mean) @ self.P
-
-    def predict(self, X):
-        Z = self.transform(X)
-        d2 = ((Z[:, None, :] - self.centroids[None, :, :]) ** 2).sum(axis=-1)
-        return d2.argmin(axis=1)
-
-    def n_params(self):
-        return self.mean.size + self.P.size + self.centroids.size
-
-
+""" TODO: Function Header
+"""
 def fit_lda(X, y, reg):
-    """Model 2: LDA on raw pixels."""
-    mean = X.mean(axis=0)
-    P, _ = lda_fit(X - mean, y, reg=reg)
-    return ProjectionClassifier(mean, P, X, y)
+  """Model 2: LDA on raw pixels."""
+  mean = X.mean(axis=0)
+  P, _ = lda_fit(X - mean, y, reg=reg)
+  return PureLDA(mean, P, X, y)
 
 
+
+# = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
+#                           PCA + LDA
+# = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
+""" TODO: Function Header
+"""
 def fit_pca_lda(X, y, k, pca=None):
-    """Model 3: PCA to k numbers, then LDA. The two steps collapse into one 784x9 matrix."""
-    mean, comps, _ = pca if pca is not None else pca_fit(X)
-    C = comps[:k]                                  # (k, 784)
-    D, _ = lda_fit(pca_project(X, mean, C), y)     # (k, 9), no nudge needed
-    return ProjectionClassifier(mean, C.T @ D, X, y)
+  """Model 3: PCA to k numbers, then LDA. The two steps collapse into one 784x9 matrix."""
+  mean, comps, _ = pca if pca is not None else pca_fit(X)
+  C = comps[:k]                                  # (k, 784)
+  D, _ = lda_fit(pca_project(X, mean, C), y)     # (k, 9), no nudge needed
+  return PureLDA(mean, C.T @ D, X, y)
+
+""" TODO: Function Header
+"""
+def pca_fit(X):
+  """ TODO: File header
+  """
+  mean = X.mean(axis=0)
+  _, S, Vt = np.linalg.svd(X - mean, full_matrices=False)  # economy SVD
+  return mean, Vt, S
+
+""" TODO: Function Header
+"""
+def pca_project(X, mean, comps):
+  """Projection: how strongly each image matches each component. (n, k)"""
+  return (X - mean) @ comps.T
 
 
-# ---------------------------------------------------------------------------
-# Evaluation helpers
-# ---------------------------------------------------------------------------
+
+# = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
+#                    Helper Functions
+# = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
+""" TODO: Function Header
+"""
 def confusion_matrix(y_true, y_pred):
-    M = np.zeros((N_CLASSES, N_CLASSES), dtype=int)
-    np.add.at(M, (y_true, y_pred), 1)
-    return M
+  M = np.zeros((TOTAL_DIGITS, TOTAL_DIGITS), dtype=int)
+  np.add.at(M, (y_true, y_pred), 1)
+  return M
 
-
+""" TODO: Function Header
+"""
 def per_digit_accuracy(M):
-    return np.diag(M) / M.sum(axis=1)
+  return np.diag(M) / M.sum(axis=1)
