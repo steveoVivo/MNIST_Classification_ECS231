@@ -25,6 +25,6 @@ The project should take ~3 minutes to run as it trains the three models listed i
 ## Live Demo
 Model information used to perform inference is exported to JSON data, and used in a website to create real-time guesses based on a user input drawing.
 
-The website is linked [here][https://steveovivo.github.io/MNIST_Classification_ECS231/] or (https://steveovivo.github.io/MNIST_Classification_ECS231/).
+The website is linked [here](https://steveovivo.github.io/MNIST_Classification_ECS231/) or (https://steveovivo.github.io/MNIST_Classification_ECS231/).
 
 All code used to generate this website is stored as TypeScript files in the `src/` folder.

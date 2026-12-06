@@ -72,9 +72,9 @@ def export(models, settings, Xte, yte, out_dir, n_vectors=25):
         "per_digit_pca.json": {"type": "per_digit_pca", "m": settings["per_digit_pca"],
                                "bases": flat(pd.patterns)},
         "lda.json": {"type": "projection", "reg": settings["lda"], "mean": flat(lda.mean),
-                     "weights": flat(lda.P.T), "centroids": flat(lda.centroids)},
+                     "weights": flat(lda.eigenvectors.T), "centroids": flat(lda.centroids)},
         "pca_lda.json": {"type": "projection", "k": settings["pca_lda"], "mean": flat(pl.mean),
-                         "weights": flat(pl.P.T), "centroids": flat(pl.centroids)},
+                         "weights": flat(pl.eigenvectors.T), "centroids": flat(pl.centroids)},
     }
     common = {"input": "28x28 row-major, white digit on black, pixel values divided by 255"}
     for name, payload in files.items():
@@ -121,8 +121,11 @@ def main():
 
     print("\n== Test results ==")
     labels = {"per_digit_pca": "Per-digit PCA", "lda": "LDA (pixels)", "pca_lda": "PCA + LDA"}
+    pure_lda_size = models["lda"].mean.size + models["lda"].eigenvectors.size + models["lda"].centroids.size
+    pca_lda_size = models["pca_lda"].mean.size + models["pca_lda"].eigenvectors.size + models["pca_lda"].centroids.size
+
     sizes = {"per_digit_pca": models["per_digit_pca"].patterns.size,
-             "lda": models["lda"].n_params(), "pca_lda": models["pca_lda"].n_params()}
+             "lda": pure_lda_size, "pca_lda": pca_lda_size}
     summary, mats = {"settings": best, "sweep": sweep, "test": {}}, {}
     header = f"| {'model':14s} | overall | " + " | ".join(f"  {d}  " for d in range(10)) + " | stored numbers |"
     lines = [header, "|" + "---|" * 13]
