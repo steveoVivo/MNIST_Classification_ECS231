@@ -281,10 +281,10 @@ def lda_fit(images: FPVector, labels: IntVector, reg: float = 0.0, directions: i
 
   # OPTIONAL: "Normalize" the wobble of the output eigenvector so they're all the same (1)
   #   This generally gave slightly better results
-  # for i in range(directions):
-  #     recipe = bestEigenvectors[:, i]
-  #     wobble = recipe @ wobble @ recipe
-  #     bestEigenvectors[:, i] = recipe / np.sqrt(wobble)
+  for i in range(bestEigenvectors.shape[1]):
+      recipe = bestEigenvectors[:, i]
+      tempWobble = recipe @ wobble @ recipe
+      bestEigenvectors[:, i] = recipe / np.sqrt(tempWobble)
 
   return bestEigenvectors, bestEigenvalues
 
@@ -317,26 +317,72 @@ def fit_lda(images: FPVector, labels: IntVector, reg: float = 0.0) -> PureLDA:
 # = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
 #                           PCA + LDA
 # = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
-def fit_pca_lda(X, y, k, pca=None):
-  """ TODO: Function Header
+def fit_pca_lda(images: FPVector, labels: IntVector, k: int = 100, pca: TotalPCA | None = None) -> PureLDA:
+  """ Create a PureLDA object that performs PCA + LDA infrence. Note this is effectively a wrapper for `pca_lda_fit`
+  Entry point into the PCA + LDA model.
+
+  Input:
+    images     : FPVector, input images/components to calculate for. Shape of (num_items, volume_per_item)
+    labels     : IntVector, input labels correlating with image in same position. Shape of (num_items)
+    k          : float, total number of patterns to keep for PCA
+    pca        : TotalPCA or none, input information for a PurePCA model - a new one is created if none
+
+  Returns:
+    PureLDA, a combined PCA + LDA model represented as only an LDA model (due to combining the steps of the inference stage)
   """
-  mean, comps, _ = pca if pca is not None else pca_lda_fit(X)
-  C = comps[:k]                                  # (k, 784)
-  D, _ = lda_fit(pca_project(X, mean, C), y)     # (k, 9), no nudge needed
-  return PureLDA(mean, C.T @ D, X, y)
+  # Train a PCA model on ALL images (retrieving the most important global components)
+  if pca is None:
+      pca = pca_lda_fit(images)
+  averageImage, patterns, _ = pca
+  bestPatterns = patterns[:k]
+
+  # Get the top PCA patterns
+  scores = pca_project(images, averageImage, bestPatterns)
+  # Get the LDA components for these components (not the images)
+  eigenvectors, eigenvalues = lda_fit(scores, labels)
+  # This reduces infrence down to a single set of operations
+  combinedEigenvectors = bestPatterns.T @ eigenvectors
+
+  return PureLDA(averageImage, combinedEigenvectors, images, labels, eigenvalues)
 
 
-def pca_lda_fit(X):
-  """ TODO: File header
-  """
-  mean = X.mean(axis=0)
-  _, S, Vt = np.linalg.svd(X - mean, full_matrices=False)  # economy SVD
-  return mean, Vt, S
 
-def pca_project(X, mean, comps):
-  """ TODO: Function Header
+def pca_lda_fit(images: FPVector) -> TotalPCA:
+  """ Effectively a gutted PCA model - perform SVD to get necessary PCA information, and return only that information
+
+  Input:
+    images : FPVector, input images/components to calculate for. Shape of (num_items, volume_per_item)
+
+  Returns:
+    TotalPCA, an array of [average image, top patterns, and singular values]
   """
-  return (X - mean) @ comps.T
+  averageImage = images.mean(axis=0)
+  normalizedImages = images - averageImage
+
+  # First two entries are U, and Sigma. We only need V^T, which contains the principal components
+  # The heart of the operation, effectively equivalent to training a whole PurePCA model
+  _, Sigma, Vt = np.linalg.svd(normalizedImages, full_matrices=False)
+
+  return averageImage, Vt, Sigma
+
+
+
+def pca_project(images: FPVector, averageImage: FPVector, patterns: FPVector) -> FPVector:
+  """ Project the RESIDUAL of each image onto the pattern (to measure similarity)
+    This is used for total MNIST PCA (used in the PCA + LDA model) - not useful for the pure PCA model
+
+  Input:
+    images       : FPVector, input images/components to calculate for. Shape of (num_items, volume_per_item)
+    averageImage : FPVector, average image across the entire set
+    patterns     : Total volume of patterns to project onto. Shape of (k, volume_per_item)
+
+  Returns:
+    FPVector, a 2D matrix where item [a, b] represents how strong image i matches pattern j (in their respective matrices).
+      Shape of (num_items, k)
+  """
+  return (images - averageImage) @ patterns.T
+
+
 
 
 
