@@ -20,7 +20,7 @@ import numpy as np
 import figures
 from data import load_mnist, train_val_split
 from models import (PurePCA, confusion_matrix, fit_lda, fit_pca_lda, lda_fit,
-                    pca_fit, per_digit_accuracy)
+                    pca_lda_fit, per_digit_accuracy)
 
 M_GRID = [1, 5, 10, 20, 50, 100, 150, 200]
 K_GRID = [1, 5, 10, 20, 50, 100, 150, 200]
@@ -49,7 +49,7 @@ def sweep_settings(Xtr, ytr, Xval, yval):
 
     sweep["lda"] = [(r, acc(fit_lda(Xtr, ytr, r).predict(Xval), yval)) for r in REG_GRID]
 
-    pca = pca_fit(Xtr)  # one SVD, reused for every k
+    pca = pca_lda_fit(Xtr)  # one SVD, reused for every k
     sweep["pca_lda"] = [(k, acc(fit_pca_lda(Xtr, ytr, k, pca).predict(Xval), yval)) for k in K_GRID]
 
     for name, rows in sweep.items():
@@ -111,7 +111,7 @@ def main():
 
     print("\n== Refitting on the full training set ==")
     t = time.time()
-    pca_full = pca_fit(Xtrain)
+    pca_full = pca_lda_fit(Xtrain)
     models = {
         "per_digit_pca": PurePCA().fit(Xtrain, ytrain, k=best["per_digit_pca"]),
         "lda": fit_lda(Xtrain, ytrain, best["lda"]),

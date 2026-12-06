@@ -116,7 +116,7 @@ class PurePCA:
 # = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
 class PureLDA:
   """
-  PureLDA: List of functions to perform LDA - relies on `lda_fit` and `lda_pca_fit` 
+  PureLDA: List of functions to perform LDA - relies on `lda_fit` and `lda_pca_lda_fit` 
     to do eigenvalue decomposition, works with the results
 
   Attributes:
@@ -177,7 +177,7 @@ class PureLDA:
 
 
   def predict(self, input: FPVector) -> IntVector:
-    """ Complete a prediction on all items in `input`, returning a single
+    """ Complete a prediction on all items in `input`, returning a single digit for each one
 
     Input:
       input: FPVector, all images/components to run inference on. Shape of (num_items, volume_per_item)
@@ -200,96 +200,142 @@ class PureLDA:
 
 
 
-""" TODO: Function Header
-"""
-def scatter_matrices(Z, y):
-  d = Z.shape[1]
-  overall = Z.mean(axis=0)
-  Sw = np.zeros((d, d))
-  Sb = np.zeros((d, d))
-  for c in range(TOTAL_DIGITS):
-      Zc = Z[y == c]
-      mc = Zc.mean(axis=0)
-      D = Zc - mc
-      Sw += D.T @ D
-      diff = (mc - overall)[:, None]
-      Sb += len(Zc) * (diff @ diff.T)
-  return Sw, Sb
+
+def scatter_matrices(images: FPVector, labels: IntVector) -> tuple[FPVector, FPVector]:
+  """ Generate the wobble matrix, and spread matrix necessary for all LDA
+
+  Input:
+      images   : FPVector, input images/components to calculate for. Shape of (num_items, volume_per_item)
+      labels   : IntVector, input labels correlating with image in same position. Shape of (num_items)
+
+  Returns:
+    [FPVector, FPVector], or [Wobble, Spread] 
+  """
+  volume = images.shape[1]
+  totalAverage = images.mean(axis=0)
+
+  W = np.zeros((volume, volume))
+  S = np.zeros((volume, volume))
+
+  for currentDigit in range(TOTAL_DIGITS):
+      rowsForDigit = np.where(labels == currentDigit)[0]
+      currentImages = images[rowsForDigit]
+      digitAverage = currentImages.mean(axis=0)
+
+      # Wobble
+      leftovers = currentImages - digitAverage
+      W += leftovers.T @ leftovers
+
+      # Spread
+      offset = digitAverage - totalAverage
+      totalImagesForDigit = currentImages.shape[0]
+      S += totalImagesForDigit * np.outer(offset, offset)
+
+  return W, S
 
 
 
-""" TODO: Function Header
-"""
-def lda_fit(Z, y, reg=0.0, n_dirs=9):
-  within_table, between_table = scatter_matrices(Z, y)       # (d, d) each; d = 784 for pure LDA
-  d = within_table.shape[0]
+def lda_fit(images: FPVector, labels: IntVector, reg: float = 0.0, directions: int = 9) -> tuple[FPVector, FPVector]:
+  """ Find the eigenvectors ("recipies" or "directions") used to run infrence in LDA. Requires
 
-  # Optional nudge, same as before.
+  Input:
+  images     : FPVector, input images/components to calculate for. Shape of (num_items, volume_per_item)
+  labels     : IntVector, input labels correlating with image in same position. Shape of (num_items)
+  reg        : float, amount to add along the diagonal of the wobble table (Friedman method) - better to include this at a small value (~0.1)
+  directions : int, total eigenvectors to calulate - better to keep at 9 to avoid inconsistencies in the program
+
+  Returns:
+    [FPVector, FPVector], eigenvectors and eigenvalues respectively
+  """
+  wobble, seperation = scatter_matrices(images, labels)
+  volume = images.shape[1]
+
+  # Add the perturbation along the diagonal of the wobble matrix to ensure it is invertible
   if reg > 0:
-      average_diagonal_entry = np.trace(within_table) / d
-      within_table = within_table + reg * average_diagonal_entry * np.eye(d)
+      averageDiagonal = np.trace(wobble) / volume
+      wobble = wobble + (averageDiagonal * reg * np.eye(volume))
 
-  # Refuse to invert a table that can't really be inverted.
-  if np.linalg.cond(within_table) > 1e12:
-      raise np.linalg.LinAlgError("within-digit spread matrix is singular; use PCA first or reg > 0")
+  # Check if the perturbed Wobble matrix is still nonsingular, and invert it
+  conditionK = np.linalg.cond(wobble)
+  if conditionK > 1e12:
+      raise np.linalg.LinAlgError(
+        f"Wobble matrix is uninvertible. Please add a regularizer term greater"
+        f"than {reg} to `lda_fit`"
+      )
+  Wneg = np.linalg.inv(wobble)
 
-  # The "divide by wobble" step, done as an actual inversion.
-  within_inverse = np.linalg.inv(within_table)               # (d, d)
-  scoring_table = within_inverse @ between_table             # (d, d), NOT symmetric
+  # `C` here is the combined scoring table
+  C = Wneg @ seperation
 
-  # ONE eigendecomposition. eig (not eigh) because the table isn't symmetric.
-  eigenvalues, eigenvectors = np.linalg.eig(scoring_table)   # (d,), (d, d)
-  eigenvalues = eigenvalues.real                             # drop tiny imaginary leftovers
-  eigenvectors = eigenvectors.real
+  # Perform eigenvalue decomposition
+  # NOTE that we have to only take the real values - there may be imaginary numbers if C is SPD
+  i_eigenvalues, i_eigenvectors = np.linalg.eig(C)
+  eigenvalues = i_eigenvalues.real
+  eigenvectors = i_eigenvectors.real
 
-  # Keep the 9 recipes with the largest eigenvalues.
-  order = np.argsort(eigenvalues)[::-1][:n_dirs]
-  recipes = eigenvectors[:, order]                           # (d, 9)
-  top_eigenvalues = eigenvalues[order]                       # (9,)
+  # The lowest eigenvalues correspond to the most meaningful eigenvectors
+  positionOfBestVectors = np.flip(np.argsort(eigenvalues))
+  bestPositions = positionOfBestVectors[:directions]
+  bestEigenvectors = eigenvectors[:, bestPositions]
+  bestEigenvalues = eigenvalues[bestPositions]
 
-  # Rescale each recipe so its wobble is exactly 1.
-  for j in range(recipes.shape[1]):          # was: range(n_dirs)
-      recipe = recipes[:, j]
-      wobble = recipe @ within_table @ recipe
-      recipes[:, j] = recipe / np.sqrt(wobble)
+  # OPTIONAL: "Normalize" the wobble of the output eigenvector so they're all the same (1)
+  #   This generally gave slightly better results
+  # for i in range(directions):
+  #     recipe = bestEigenvectors[:, i]
+  #     wobble = recipe @ wobble @ recipe
+  #     bestEigenvectors[:, i] = recipe / np.sqrt(wobble)
 
-  return recipes, top_eigenvalues
+  return bestEigenvectors, bestEigenvalues
 
-""" TODO: Function Header
-"""
-def fit_lda(X, y, reg):
-  """Model 2: LDA on raw pixels."""
-  mean = X.mean(axis=0)
-  P, _ = lda_fit(X - mean, y, reg=reg)
-  return PureLDA(mean, P, X, y)
+
+
+def fit_lda(images: FPVector, labels: IntVector, reg: float = 0.0) -> PureLDA:
+  """ Create a PureLDA object for running either type of LDA infrence. Note this is effectively a wrapper for `lda_fit`
+  Entry point into the pure LDA model.
+
+  Input:
+  images     : FPVector, input images/components to calculate for. Shape of (num_items, volume_per_item)
+  labels     : IntVector, input labels correlating with image in same position. Shape of (num_items)
+  reg        : float, amount to add along the diagonal of the wobble table (Friedman method) - better to include this at a small value (~0.1)
+
+  Returns:
+    PureLDA, an LDA model capable of being interacted with
+  """
+  averageImage = images.mean(axis=0)
+  normalizedImages = images - averageImage
+
+  eigenvectors, eigenvalues = lda_fit(normalizedImages, labels, reg=reg)
+
+  return PureLDA(averageImage, eigenvectors, images, labels, eigenvalues)
+
+
+
 
 
 
 # = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
 #                           PCA + LDA
 # = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
-""" TODO: Function Header
-"""
 def fit_pca_lda(X, y, k, pca=None):
-  """Model 3: PCA to k numbers, then LDA. The two steps collapse into one 784x9 matrix."""
-  mean, comps, _ = pca if pca is not None else pca_fit(X)
+  """ TODO: Function Header
+  """
+  mean, comps, _ = pca if pca is not None else pca_lda_fit(X)
   C = comps[:k]                                  # (k, 784)
   D, _ = lda_fit(pca_project(X, mean, C), y)     # (k, 9), no nudge needed
   return PureLDA(mean, C.T @ D, X, y)
 
-""" TODO: Function Header
-"""
-def pca_fit(X):
+
+def pca_lda_fit(X):
   """ TODO: File header
   """
   mean = X.mean(axis=0)
   _, S, Vt = np.linalg.svd(X - mean, full_matrices=False)  # economy SVD
   return mean, Vt, S
 
-""" TODO: Function Header
-"""
 def pca_project(X, mean, comps):
-  """Projection: how strongly each image matches each component. (n, k)"""
+  """ TODO: Function Header
+  """
   return (X - mean) @ comps.T
 
 
@@ -297,14 +343,31 @@ def pca_project(X, mean, comps):
 # = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
 #                    Helper Functions
 # = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = >
-""" TODO: Function Header
-"""
-def confusion_matrix(y_true, y_pred):
+def confusion_matrix(y_true: IntVector, y_pred: IntVector) -> IntVector:
+  """
+  Used to track how many images of digit a were correctly or erroneously predicted as.
+  NOTE: The body of this function was generated with Claude Code, then modified.
+
+  Input:
+      y_true : IntVector, a list of (correct) labels
+      y_pred : IntVector, a list of (predicted) labels
+
+  Returns:
+      IntVector, a 2D matrix where item [a, b] is the number of times a was predicted as b. Shape of (10, 10)
+  """
   M = np.zeros((TOTAL_DIGITS, TOTAL_DIGITS), dtype=int)
   np.add.at(M, (y_true, y_pred), 1)
   return M
 
-""" TODO: Function Header
-"""
-def per_digit_accuracy(M):
+def per_digit_accuracy(M: IntVector) -> FPVector:
+  """
+  Get the prediction accuracy of the model for all digits
+  NOTE: The body of this function was generated with Claude Code, then modified.
+
+  Input:
+    M : IntVector, the (10, 10) confusion matrix built in the previous function
+
+  Returns:
+    FPVector, for entry [d] - the number of correct predictions / total images for that digit
+  """
   return np.diag(M) / M.sum(axis=1)
