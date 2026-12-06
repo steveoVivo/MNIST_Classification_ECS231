@@ -37,7 +37,7 @@ def sweep_settings(Xtr, ytr, Xval, yval):
     print("\n== Choosing settings on the validation split ==")
     sweep = {}
 
-    pd = PurePCA().fit(Xtr, ytr, m_max=max(M_GRID))
+    pd = PurePCA().fit(Xtr, ytr, k=max(M_GRID))
     sweep["per_digit_pca"] = [(m, acc(pd.predict(Xval, m), yval)) for m in M_GRID]
 
     # Show the failure that motivates the project: plain LDA on raw pixels.
@@ -70,7 +70,7 @@ def export(models, settings, Xte, yte, out_dir, n_vectors=25):
     pd, lda, pl = models["per_digit_pca"], models["lda"], models["pca_lda"]
     files = {
         "per_digit_pca.json": {"type": "per_digit_pca", "m": settings["per_digit_pca"],
-                               "bases": flat(pd.bases)},
+                               "bases": flat(pd.patterns)},
         "lda.json": {"type": "projection", "reg": settings["lda"], "mean": flat(lda.mean),
                      "weights": flat(lda.P.T), "centroids": flat(lda.centroids)},
         "pca_lda.json": {"type": "projection", "k": settings["pca_lda"], "mean": flat(pl.mean),
@@ -113,7 +113,7 @@ def main():
     t = time.time()
     pca_full = pca_fit(Xtrain)
     models = {
-        "per_digit_pca": PurePCA().fit(Xtrain, ytrain, m_max=best["per_digit_pca"]),
+        "per_digit_pca": PurePCA().fit(Xtrain, ytrain, k=best["per_digit_pca"]),
         "lda": fit_lda(Xtrain, ytrain, best["lda"]),
         "pca_lda": fit_pca_lda(Xtrain, ytrain, best["pca_lda"], pca_full),
     }
@@ -121,7 +121,7 @@ def main():
 
     print("\n== Test results ==")
     labels = {"per_digit_pca": "Per-digit PCA", "lda": "LDA (pixels)", "pca_lda": "PCA + LDA"}
-    sizes = {"per_digit_pca": models["per_digit_pca"].bases.size,
+    sizes = {"per_digit_pca": models["per_digit_pca"].patterns.size,
              "lda": models["lda"].n_params(), "pca_lda": models["pca_lda"].n_params()}
     summary, mats = {"settings": best, "sweep": sweep, "test": {}}, {}
     header = f"| {'model':14s} | overall | " + " | ".join(f"  {d}  " for d in range(10)) + " | stored numbers |"

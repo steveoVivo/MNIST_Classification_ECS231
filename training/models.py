@@ -38,7 +38,7 @@ class PurePCA:
     Returns:
       PerDigitPCA, the model itself (so you can write model = PerDigitPCA().fit(X, y))
     """
-    patterns = np.empty(TOTAL_DIGITS)
+    patterns = [] #  np.empty(TOTAL_DIGITS)
 
     for currentDigit in range(TOTAL_DIGITS):
       # Extract only the elements of `images` belonging to this digit
@@ -49,9 +49,9 @@ class PurePCA:
       _, _, Vt = np.linalg.svd(currentImages, full_matrices=False)
 
       kPatterns = Vt[:k]
-      patterns[currentDigit] = kPatterns
+      patterns.append(kPatterns)
 
-    self.patterns = patterns
+    self.patterns = np.array(patterns)
     return self
 
 
@@ -72,9 +72,9 @@ class PurePCA:
 
     for currentDigit in range(TOTAL_DIGITS):
       # Use all patterns if maxPatterns is undefined or larger than we have patterns. Otherwise, use maxPatterns
-      storedPatternsForDigit = self.patterns[currentDigit]
+      storedPatternsForDigit = self.patterns[currentDigit].shape[0]
       if maxPatterns is None or maxPatterns > storedPatternsForDigit:
-        patternCount = storedPatternsForDigit.shape[0]
+        patternCount = storedPatternsForDigit
       else:
         patternCount = maxPatterns
 
