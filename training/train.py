@@ -153,9 +153,9 @@ def main():
     print("\n== Figures ==")
     mean, comps, _ = pca_full
     figures.components(comps, results_dir / "pca_components.png")
-    figures.lda_weights(models["pca_lda"].P, results_dir / "pca_lda_weights.png",
+    figures.lda_weights(models["pca_lda"].eigenvectors, results_dir / "pca_lda_weights.png",
                         "PCA + LDA weight images (what each of the 9 directions looks for)")
-    figures.lda_weights(models["lda"].P, results_dir / "lda_weights.png",
+    figures.lda_weights(models["lda"].eigenvectors, results_dir / "lda_weights.png",
                         "Raw-pixel LDA weight images")
     figures.scatter_2d((Xtest - mean) @ comps[:2].T, models["pca_lda"].transform(Xtest), ytest,
                        results_dir / "scatter_2d.png")

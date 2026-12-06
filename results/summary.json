@@ -246,7 +246,7 @@
     ]
    ],
    "stored_numbers": 156800,
-   "ms_per_image_python": 0.004700183868408203
+   "ms_per_image_python": 0.004546475410461426
   },
   "lda": {
    "accuracy": 0.8787,
@@ -385,7 +385,7 @@
     ]
    ],
    "stored_numbers": 7930,
-   "ms_per_image_python": 0.0022405385971069336
+   "ms_per_image_python": 0.002128171920776367
   },
   "pca_lda": {
    "accuracy": 0.8771,
@@ -524,7 +524,7 @@
     ]
    ],
    "stored_numbers": 7930,
-   "ms_per_image_python": 0.0021979808807373047
+   "ms_per_image_python": 0.0020482540130615234
   }
  }
 }

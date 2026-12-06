@@ -104,6 +104,8 @@ def explain_mistakes(model, X, y, path, n=5):
     is linear in the pixels:  2 * sum_i (x_i - mean_i) * [P (c_pred - c_true)]_i + constant.
     Each term in the sum is one pixel's contribution. Red pixels pushed the model
     toward the wrong answer; blue pixels pushed it toward the right one.
+
+    NOTE: The model NEEDS to be an LDA-based model
     """
     pred = model.predict(X)
     # first mistake for each of several different true digits
@@ -111,7 +113,7 @@ def explain_mistakes(model, X, y, path, n=5):
     fig, axes = plt.subplots(2, n, figsize=(1.9 * n, 4.2))
     for j, i in enumerate(wrong):
         t, p = y[i], pred[i]
-        w = model.P @ (model.centroids[p] - model.centroids[t])
+        w = model.eigenvectors @ (model.centroids[p] - model.centroids[t])
         contrib = 2 * (X[i] - model.mean) * w
         _img(axes[0, j], X[i], cmap="gray", sym=False, title=f"true {t}, predicted {p}")
         _img(axes[1, j], contrib, title=f"why {p}, not {t}")
